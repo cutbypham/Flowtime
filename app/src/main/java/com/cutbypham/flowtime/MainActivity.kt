@@ -3,22 +3,25 @@ package com.cutbypham.flowtime
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.TimePickerDialog
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -240,23 +243,26 @@ class MainActivity : Activity() {
     }
 
     private fun showCustomCountdownDialog() {
-        val input = EditText(this).apply {
-            hint = "Minutes (e.g. 7 or 1.5)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#FF6E6E6E"))
-            setPadding(dp(20), dp(16), dp(20), dp(16))
+        val hoursItems = (0..23).map { it.toString() }
+        val minsItems = (0..59).map { String.format("%02d", it) }
+        val secsItems = (0..59).map { String.format("%02d", it) }
+
+        val currentSec = (cdTotalMs / 1000L).toInt()
+        val initH = (currentSec / 3600).coerceIn(0, 23)
+        val initM = ((currentSec % 3600) / 60).coerceIn(0, 59)
+        val initS = (currentSec % 60).coerceIn(0, 59)
+
+        showWheelDialog(
+            title = "COUNTDOWN",
+            columns = listOf(
+                WheelColumn(hoursItems, initH, wrap = true, suffix = "h"),
+                WheelColumn(minsItems, initM, wrap = true, suffix = "m"),
+                WheelColumn(secsItems, initS, wrap = true, suffix = "s")
+            )
+        ) { selected ->
+            val totalSeconds = (selected[0] * 3600 + selected[1] * 60 + selected[2]).coerceAtLeast(1)
+            selectPreset(totalSeconds)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Custom Countdown")
-            .setView(input)
-            .setPositiveButton("Set") { _, _ ->
-                val minutes = input.text.toString().toDoubleOrNull() ?: return@setPositiveButton
-                val seconds = (minutes * 60).toInt().coerceIn(1, 86_400)
-                selectPreset(seconds)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun triggerCountdownDone() {
@@ -349,27 +355,198 @@ class MainActivity : Activity() {
     // --- ALARMS ---
 
     private fun openAddAlarmPicker() {
-        TimePickerDialog(
-            this,
-            { _, hour, minute ->
-                val newAlarm = AlarmItem(
-                    id = AlarmStore.nextId(this),
-                    hour = hour,
-                    minute = minute,
-                    label = "Daily",
-                    enabled = true,
-                    daily = true
-                )
-                alarms.add(newAlarm)
-                alarms.sortWith(compareBy({ it.hour }, { it.minute }))
-                AlarmStore.save(this, alarms)
-                AlarmScheduler.schedule(this, newAlarm)
-                renderAlarms()
-            },
-            7,
-            0,
-            false
-        ).show()
+        showAlarmWheelDialog(hour24 = 7, minute = 0) { h24, m ->
+            val newAlarm = AlarmItem(
+                id = AlarmStore.nextId(this),
+                hour = h24,
+                minute = m,
+                label = "Daily",
+                enabled = true,
+                daily = true
+            )
+            alarms.add(newAlarm)
+            alarms.sortWith(compareBy({ it.hour }, { it.minute }))
+            AlarmStore.save(this, alarms)
+            AlarmScheduler.schedule(this, newAlarm)
+            renderAlarms()
+        }
+    }
+
+    private fun showAlarmWheelDialog(
+        hour24: Int,
+        minute: Int,
+        onSave: (Int, Int) -> Unit
+    ) {
+        val hourItems = (1..12).map { it.toString() }
+        val minItems = (0..59).map { String.format("%02d", it) }
+        val amPmItems = listOf("AM", "PM")
+
+        val initHourIdx = when {
+            hour24 == 0 -> 11
+            hour24 > 12 -> hour24 - 13
+            else -> hour24 - 1
+        }
+        val initAmPmIdx = if (hour24 < 12) 0 else 1
+
+        showWheelDialog(
+            title = "ALARM",
+            columns = listOf(
+                WheelColumn(hourItems, initHourIdx, wrap = true),
+                WheelColumn(minItems, minute.coerceIn(0, 59), wrap = true),
+                WheelColumn(amPmItems, initAmPmIdx, wrap = false)
+            )
+        ) { selected ->
+            val h12 = selected[0] + 1
+            val isPm = selected[2] == 1
+            val h24 = when {
+                !isPm && h12 == 12 -> 0
+                isPm && h12 == 12 -> 12
+                isPm -> h12 + 12
+                else -> h12
+            }
+            onSave(h24, selected[1])
+        }
+    }
+
+    private data class WheelColumn(
+        val items: List<String>,
+        val initialIndex: Int,
+        val wrap: Boolean,
+        val suffix: String? = null
+    )
+
+    private fun showWheelDialog(
+        title: String,
+        columns: List<WheelColumn>,
+        onConfirm: (List<Int>) -> Unit
+    ) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(20), dp(22), dp(20), dp(20))
+        }
+
+        val titleView = TextView(this).apply {
+            text = title
+            textSize = 11f
+            letterSpacing = 0.2f
+            setTextColor(Color.parseColor("#FF6E6E6E"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        }
+        container.addView(titleView)
+
+        val wheelFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Centered rounded highlight band matching iOS drum style
+        val highlight = View(this).apply {
+            setBackgroundResource(R.drawable.wheel_highlight)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(42)
+            ).apply {
+                gravity = Gravity.CENTER_VERTICAL
+            }
+        }
+        wheelFrame.addView(highlight)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val wheels = mutableListOf<WheelPickerView>()
+        for (col in columns) {
+            val wheel = WheelPickerView(this).apply {
+                wrap = col.wrap
+                items = col.items
+                setSelectedIndex(col.initialIndex, animate = false)
+                layoutParams = LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            wheels.add(wheel)
+            row.addView(wheel)
+
+            if (col.suffix != null) {
+                val suffixView = TextView(this).apply {
+                    text = col.suffix
+                    textSize = 14f
+                    setTextColor(Color.parseColor("#FF808080"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = dp(8)
+                    }
+                }
+                row.addView(suffixView)
+            }
+        }
+
+        wheelFrame.addView(row)
+        container.addView(wheelFrame)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(18)
+            }
+        }
+
+        val cancelBtn = Button(this).apply {
+            text = "Cancel"
+            isAllCaps = false
+            textSize = 15f
+            stateListAnimator = null
+            setTextColor(Color.parseColor("#FFB5B5B5"))
+            setBackgroundResource(R.drawable.btn_outline)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        val setBtn = Button(this).apply {
+            text = "Set"
+            isAllCaps = false
+            textSize = 15f
+            stateListAnimator = null
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.BLACK)
+            setBackgroundResource(R.drawable.btn_primary)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                marginStart = dp(12)
+            }
+            setOnClickListener {
+                onConfirm(wheels.map { it.selectedIndex })
+                dialog.dismiss()
+            }
+        }
+
+        btnRow.addView(cancelBtn)
+        btnRow.addView(setBtn)
+        container.addView(btnRow)
+
+        dialog.setContentView(container)
+        dialog.window?.apply {
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+        }
+        dialog.show()
     }
 
     private fun renderAlarms() {
@@ -417,23 +594,17 @@ class MainActivity : Activity() {
             }
 
             timeGroup.setOnClickListener {
-                TimePickerDialog(
-                    this,
-                    { _, h, m ->
-                        val updated = alarm.copy(hour = h, minute = m, enabled = true)
-                        val idx = alarms.indexOfFirst { it.id == alarm.id }
-                        if (idx >= 0) {
-                            alarms[idx] = updated
-                            alarms.sortWith(compareBy({ it.hour }, { it.minute }))
-                            AlarmStore.save(this, alarms)
-                            AlarmScheduler.schedule(this, updated)
-                            renderAlarms()
-                        }
-                    },
-                    alarm.hour,
-                    alarm.minute,
-                    false
-                ).show()
+                showAlarmWheelDialog(alarm.hour, alarm.minute) { h, m ->
+                    val updated = alarm.copy(hour = h, minute = m, enabled = true)
+                    val idx = alarms.indexOfFirst { it.id == alarm.id }
+                    if (idx >= 0) {
+                        alarms[idx] = updated
+                        alarms.sortWith(compareBy({ it.hour }, { it.minute }))
+                        AlarmStore.save(this, alarms)
+                        AlarmScheduler.schedule(this, updated)
+                        renderAlarms()
+                    }
+                }
             }
 
             labelView.setOnClickListener {
