@@ -437,14 +437,15 @@ class MainActivity : Activity() {
         showAlarmWheelDialog(
             hour24 = 7,
             minute = 0,
+            initialLabel = "",
             initialRepeatDays = AlarmItem.REPEAT_DAILY,
             initialSoundUri = ""
-        ) { h24, m, repeatDays, soundUri ->
+        ) { h24, m, label, repeatDays, soundUri ->
             val newAlarm = AlarmItem(
                 id = AlarmStore.nextId(this),
                 hour = h24,
                 minute = m,
-                label = "",
+                label = label,
                 enabled = true,
                 repeatDays = repeatDays,
                 soundUri = soundUri
@@ -460,9 +461,10 @@ class MainActivity : Activity() {
     private fun showAlarmWheelDialog(
         hour24: Int,
         minute: Int,
+        initialLabel: String,
         initialRepeatDays: Int,
         initialSoundUri: String,
-        onSave: (Int, Int, Int, String) -> Unit
+        onSave: (Int, Int, String, Int, String) -> Unit
     ) {
         val hourItems = (1..12).map { it.toString() }
         val minItems = (0..59).map { String.format("%02d", it) }
@@ -477,6 +479,22 @@ class MainActivity : Activity() {
 
         var repeatDays = initialRepeatDays
         var soundUri = initialSoundUri
+        val nameInput = EditText(this).apply {
+            hint = "Alarm name (optional)"
+            setText(if (initialLabel == "Daily" || initialLabel == "Alarm") "" else initialLabel)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#FF6E6E6E"))
+            textSize = 14f
+            isSingleLine = true
+            setBackgroundResource(R.drawable.btn_outline)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+            }
+        }
 
         showWheelDialog(
             title = "ALARM",
@@ -486,6 +504,7 @@ class MainActivity : Activity() {
                 WheelColumn(amPmItems, initAmPmIdx, wrap = false)
             ),
             extraContent = { extraParent ->
+                extraParent.addView(nameInput)
                 extraParent.addView(buildRepeatSelector(repeatDays) { updated -> repeatDays = updated })
                 extraParent.addView(buildSoundRow(soundUri) { newUri -> soundUri = newUri })
             }
@@ -498,7 +517,7 @@ class MainActivity : Activity() {
                 isPm -> h12 + 12
                 else -> h12
             }
-            onSave(h24, selected[1], repeatDays, soundUri)
+            onSave(h24, selected[1], nameInput.text.toString().trim(), repeatDays, soundUri)
         }
     }
 
@@ -873,16 +892,18 @@ class MainActivity : Activity() {
                 }
             }
 
-            timeGroup.setOnClickListener {
+            val openEditor = View.OnClickListener {
                 showAlarmWheelDialog(
                     hour24 = alarm.hour,
                     minute = alarm.minute,
+                    initialLabel = alarm.label,
                     initialRepeatDays = alarm.repeatDays,
                     initialSoundUri = alarm.soundUri
-                ) { h, m, repeatDays, soundUri ->
+                ) { h, m, newLabel, repeatDays, soundUri ->
                     val updated = alarm.copy(
                         hour = h,
                         minute = m,
+                        label = newLabel,
                         enabled = true,
                         repeatDays = repeatDays,
                         soundUri = soundUri
@@ -898,32 +919,7 @@ class MainActivity : Activity() {
                 }
             }
 
-            labelView.setOnClickListener {
-                val input = EditText(this).apply {
-                    setText(alarm.label)
-                    setTextColor(Color.WHITE)
-                    setSelection(text.length)
-                    setPadding(dp(20), dp(16), dp(20), dp(16))
-                }
-                AlertDialog.Builder(this)
-                    .setTitle("Alarm Label")
-                    .setView(input)
-                    .setPositiveButton("Save") { _, _ ->
-                        val newLabel = input.text.toString().trim().ifEmpty { "Daily" }
-                        val idx = alarms.indexOfFirst { it.id == alarm.id }
-                        if (idx >= 0) {
-                            val updated = alarm.copy(label = newLabel)
-                            alarms[idx] = updated
-                            AlarmStore.save(this, alarms)
-                            if (updated.enabled) AlarmScheduler.schedule(this, updated)
-                            renderAlarms()
-                        }
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-
-            row.setOnLongClickListener {
+            val confirmDelete = View.OnLongClickListener {
                 AlertDialog.Builder(this)
                     .setTitle("Delete ${alarm.formattedTime()}?")
                     .setPositiveButton("Delete") { _, _ ->
@@ -933,6 +929,15 @@ class MainActivity : Activity() {
                     .show()
                 true
             }
+
+            // Entire row (time, name, and empty area) supports tap-to-edit & easy hold-to-delete.
+            row.setOnClickListener(openEditor)
+            timeGroup.setOnClickListener(openEditor)
+            labelView.setOnClickListener(openEditor)
+
+            row.setOnLongClickListener(confirmDelete)
+            timeGroup.setOnLongClickListener(confirmDelete)
+            labelView.setOnLongClickListener(confirmDelete)
 
             alarmListView.addView(row)
         }
