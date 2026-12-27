@@ -11,67 +11,14 @@
     android:paddingEnd="20dp"
     android:paddingBottom="16dp">
 
-    <!-- HEADER: Brand + Live Clock -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="14dp">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:letterSpacing="0.2"
-            android:text="FLOWTIME"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:id="@+id/clockContainer"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="vertical">
-
-            <TextClock
-                android:id="@+id/liveClock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFeatureSettings="tnum"
-                android:format12Hour="h:mm"
-                android:format24Hour="HH:mm"
-                android:textColor="@color/text_primary"
-                android:textSize="17sp" />
-
-            <TextClock
-                android:id="@+id/liveDate"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:format12Hour="EEE d MMM"
-                android:format24Hour="EEE d MMM"
-                android:letterSpacing="0.08"
-                android:textAllCaps="true"
-                android:textColor="@color/text_muted"
-                android:textSize="10sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider" />
-
     <!-- HERO COUNTDOWN SECTION -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1.15"
+        android:layout_weight="1.2"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingTop="16dp"
+        android:paddingTop="12dp"
         android:paddingBottom="16dp">
 
         <TextView
@@ -83,7 +30,7 @@
             android:paddingEnd="12dp"
             android:text="05:00"
             android:textColor="@color/white"
-            android:textSize="76sp"
+            android:textSize="82sp"
             android:textStyle="normal" />
 
         <LinearLayout
@@ -95,44 +42,37 @@
 
             <Button
                 android:id="@+id/countdownStartBtn"
-                android:layout_width="132dp"
-                android:layout_height="46dp"
+                android:layout_width="136dp"
+                android:layout_height="48dp"
                 android:background="@drawable/btn_primary"
                 android:stateListAnimator="@null"
                 android:text="Start"
                 android:textAllCaps="false"
                 android:textColor="@color/black"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/countdownResetBtn"
-                android:layout_width="112dp"
-                android:layout_height="46dp"
+                android:layout_width="116dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="12dp"
                 android:background="@drawable/btn_outline"
                 android:stateListAnimator="@null"
                 android:text="Reset"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                android:textSize="16sp" />
         </LinearLayout>
 
-        <!-- QUICK PRESETS -->
-        <HorizontalScrollView
+        <!-- QUICK PRESETS (2 big thumb-friendly rows) -->
+        <LinearLayout
+            android:id="@+id/presetContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:overScrollMode="never"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/presetContainer"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+            android:gravity="center"
+            android:orientation="vertical" />
     </LinearLayout>
 
     <View

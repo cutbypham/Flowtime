@@ -9,9 +9,21 @@ data class AlarmItem(
     val hour: Int,
     val minute: Int,
     val label: String,
-    val enabled: Boolean
+    val enabled: Boolean,
+    val daily: Boolean = true
 ) {
-    fun formattedTime(): String = String.format("%02d:%02d", hour, minute)
+    fun formatted12Hour(): String {
+        val h12 = when {
+            hour == 0 -> 12
+            hour > 12 -> hour - 12
+            else -> hour
+        }
+        return String.format("%d:%02d", h12, minute)
+    }
+
+    fun amPm(): String = if (hour < 12) "AM" else "PM"
+
+    fun formattedTime(): String = "${formatted12Hour()} ${amPm()}"
 }
 
 object AlarmStore {
@@ -33,8 +45,9 @@ object AlarmStore {
                         id = obj.getInt("id"),
                         hour = obj.getInt("hour"),
                         minute = obj.getInt("minute"),
-                        label = obj.optString("label", "Alarm"),
-                        enabled = obj.optBoolean("enabled", true)
+                        label = obj.optString("label", "Daily"),
+                        enabled = obj.optBoolean("enabled", true),
+                        daily = obj.optBoolean("daily", true)
                     )
                 )
             }
@@ -53,6 +66,7 @@ object AlarmStore {
                 .put("minute", a.minute)
                 .put("label", a.label)
                 .put("enabled", a.enabled)
+                .put("daily", a.daily)
             arr.put(obj)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

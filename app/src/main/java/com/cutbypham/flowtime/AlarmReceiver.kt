@@ -17,10 +17,18 @@ class AlarmReceiver : BroadcastReceiver() {
                 val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "Alarm"
 
                 if (id > 0) {
-                    val alarms = AlarmStore.load(context).map {
-                        if (it.id == id) it.copy(enabled = false) else it
+                    val alarms = AlarmStore.load(context).toMutableList()
+                    val idx = alarms.indexOfFirst { it.id == id }
+                    if (idx >= 0) {
+                        val fired = alarms[idx]
+                        if (fired.daily && fired.enabled) {
+                            // Daily repeat: reschedule for the same time tomorrow.
+                            AlarmScheduler.schedule(context, fired)
+                        } else {
+                            alarms[idx] = fired.copy(enabled = false)
+                            AlarmStore.save(context, alarms)
+                        }
                     }
-                    AlarmStore.save(context, alarms)
                 }
 
                 val ringIntent = Intent(context, AlarmRingActivity::class.java).apply {

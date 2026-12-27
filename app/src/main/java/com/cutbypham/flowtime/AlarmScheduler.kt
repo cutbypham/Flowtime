@@ -57,7 +57,14 @@ object AlarmScheduler {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val triggerAt = System.currentTimeMillis() + minutes * 60_000L
         val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
-        val timeText = String.format("%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val h24 = cal.get(Calendar.HOUR_OF_DAY)
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        val amPm = if (h24 < 12) "AM" else "PM"
+        val timeText = String.format("%d:%02d %s", h12, cal.get(Calendar.MINUTE), amPm)
         val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
             action = ACTION_ALARM_FIRE
             putExtra(EXTRA_ALARM_ID, -99)

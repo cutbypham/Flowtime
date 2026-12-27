@@ -21,15 +21,10 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
-import android.widget.TextClock
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
-
-    // Clock
-    private var showSeconds = false
-    private lateinit var liveClock: TextClock
 
     // Countdown
     private lateinit var countdownDisplay: TextView
@@ -98,14 +93,6 @@ class MainActivity : Activity() {
 
         requestNotificationPermissionIfNeeded()
 
-        // Clock
-        liveClock = findViewById(R.id.liveClock)
-        findViewById<View>(R.id.clockContainer).setOnClickListener {
-            showSeconds = !showSeconds
-            liveClock.format24Hour = if (showSeconds) "HH:mm:ss" else "HH:mm"
-            liveClock.format12Hour = if (showSeconds) "h:mm:ss" else "h:mm"
-        }
-
         // Countdown
         countdownDisplay = findViewById(R.id.countdownDisplay)
         countdownStartBtn = findViewById(R.id.countdownStartBtn)
@@ -171,29 +158,47 @@ class MainActivity : Activity() {
 
     private fun buildPresetChips() {
         presetContainer.removeAllViews()
-        val padH = dp(10)
-        val padV = dp(7)
-        val gap = dp(6)
-        for ((index, pair) in presets.withIndex()) {
-            val (label, sec) = pair
-            val selected = sec == selectedPresetSec
-            val chip = TextView(this).apply {
-                text = label
-                textSize = 12f
-                setPadding(padH, padV, padH, padV)
-                setBackgroundResource(if (selected) R.drawable.chip_selected else R.drawable.chip_normal)
-                setTextColor(if (selected) Color.BLACK else Color.parseColor("#FF9E9E9E"))
+        val rows = listOf(presets.take(4), presets.drop(4))
+        val chipH = dp(44)
+        val padH = dp(18)
+        val gap = dp(10)
+        val rowGap = dp(10)
+
+        for ((rowIndex, rowItems) in rows.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    if (index > 0) marginStart = gap
-                }
-                setOnClickListener {
-                    selectPreset(sec)
+                    if (rowIndex > 0) topMargin = rowGap
                 }
             }
-            presetContainer.addView(chip)
+            for ((index, pair) in rowItems.withIndex()) {
+                val (label, sec) = pair
+                val selected = sec == selectedPresetSec
+                val chip = TextView(this).apply {
+                    text = label
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    minWidth = dp(68)
+                    setPadding(padH, 0, padH, 0)
+                    setBackgroundResource(if (selected) R.drawable.chip_selected else R.drawable.chip_normal)
+                    setTextColor(if (selected) Color.BLACK else Color.parseColor("#FFB5B5B5"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        chipH
+                    ).apply {
+                        if (index > 0) marginStart = gap
+                    }
+                    setOnClickListener {
+                        selectPreset(sec)
+                    }
+                }
+                row.addView(chip)
+            }
+            presetContainer.addView(row)
         }
     }
 
@@ -351,8 +356,9 @@ class MainActivity : Activity() {
                     id = AlarmStore.nextId(this),
                     hour = hour,
                     minute = minute,
-                    label = "Alarm",
-                    enabled = true
+                    label = "Daily",
+                    enabled = true,
+                    daily = true
                 )
                 alarms.add(newAlarm)
                 alarms.sortWith(compareBy({ it.hour }, { it.minute }))
@@ -362,7 +368,7 @@ class MainActivity : Activity() {
             },
             7,
             0,
-            true
+            false
         ).show()
     }
 
@@ -383,12 +389,17 @@ class MainActivity : Activity() {
         val inflater = LayoutInflater.from(this)
         for (alarm in alarms) {
             val row = inflater.inflate(R.layout.item_alarm, alarmListView, false)
+            val timeGroup = row.findViewById<View>(R.id.alarmTimeGroup)
             val timeView = row.findViewById<TextView>(R.id.alarmTime)
+            val amPmView = row.findViewById<TextView>(R.id.alarmAmPm)
             val labelView = row.findViewById<TextView>(R.id.alarmLabel)
             val switchView = row.findViewById<Switch>(R.id.alarmSwitch)
 
-            timeView.text = alarm.formattedTime()
-            timeView.setTextColor(if (alarm.enabled) Color.WHITE else Color.parseColor("#FF6E6E6E"))
+            timeView.text = alarm.formatted12Hour()
+            amPmView.text = alarm.amPm()
+            val activeColor = if (alarm.enabled) Color.WHITE else Color.parseColor("#FF6E6E6E")
+            timeView.setTextColor(activeColor)
+            amPmView.setTextColor(if (alarm.enabled) Color.parseColor("#FFB5B5B5") else Color.parseColor("#FF505050"))
             labelView.text = alarm.label
             switchView.setOnCheckedChangeListener(null)
             switchView.isChecked = alarm.enabled
@@ -401,10 +412,11 @@ class MainActivity : Activity() {
                     AlarmStore.save(this, alarms)
                     AlarmScheduler.schedule(this, updated)
                     timeView.setTextColor(if (checked) Color.WHITE else Color.parseColor("#FF6E6E6E"))
+                    amPmView.setTextColor(if (checked) Color.parseColor("#FFB5B5B5") else Color.parseColor("#FF505050"))
                 }
             }
 
-            timeView.setOnClickListener {
+            timeGroup.setOnClickListener {
                 TimePickerDialog(
                     this,
                     { _, h, m ->
@@ -420,7 +432,7 @@ class MainActivity : Activity() {
                     },
                     alarm.hour,
                     alarm.minute,
-                    true
+                    false
                 ).show()
             }
 
@@ -435,7 +447,7 @@ class MainActivity : Activity() {
                     .setTitle("Alarm Label")
                     .setView(input)
                     .setPositiveButton("Save") { _, _ ->
-                        val newLabel = input.text.toString().trim().ifEmpty { "Alarm" }
+                        val newLabel = input.text.toString().trim().ifEmpty { "Daily" }
                         val idx = alarms.indexOfFirst { it.id == alarm.id }
                         if (idx >= 0) {
                             val updated = alarm.copy(label = newLabel)
