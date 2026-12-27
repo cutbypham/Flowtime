@@ -12,6 +12,49 @@ object AlarmScheduler {
     const val EXTRA_ALARM_TIME = "alarm_time"
     const val EXTRA_ALARM_LABEL = "alarm_label"
     const val EXTRA_IS_COUNTDOWN = "is_countdown"
+    private const val COUNTDOWN_REQ_CODE = 88888
+
+    fun scheduleCountdown(context: Context, triggerWallClockMs: Long) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_ALARM_FIRE
+            putExtra(EXTRA_ALARM_ID, -88)
+            putExtra(EXTRA_ALARM_TIME, "00:00")
+            putExtra(EXTRA_ALARM_LABEL, "COUNTDOWN DONE")
+            putExtra(EXTRA_IS_COUNTDOWN, true)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            COUNTDOWN_REQ_CODE,
+            fireIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showIntent = PendingIntent.getActivity(
+            context,
+            COUNTDOWN_REQ_CODE,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerWallClockMs, showIntent), pi)
+        } catch (_: SecurityException) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerWallClockMs, pi)
+        }
+    }
+
+    fun cancelCountdown(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(
+            context,
+            COUNTDOWN_REQ_CODE,
+            Intent(context, AlarmReceiver::class.java).apply { action = ACTION_ALARM_FIRE },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
 
     fun schedule(context: Context, alarm: AlarmItem) {
         if (!alarm.enabled) {

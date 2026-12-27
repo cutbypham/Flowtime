@@ -54,10 +54,11 @@ class MainActivity : Activity() {
             if (!cdRunning) return
             val left = cdEndElapsed - SystemClock.elapsedRealtime()
             if (left <= 0L) {
+                // UI catches up cleanly; AlarmReceiver wakes & rings reliably even if backgrounded.
                 cdRunning = false
                 cdRemainingMs = cdTotalMs
+                AlarmStore.clearCountdownRunning(this@MainActivity)
                 updateCountdownUi()
-                triggerCountdownDone()
                 return
             }
             cdRemainingMs = left
@@ -133,10 +134,29 @@ class MainActivity : Activity() {
         super.onResume()
         alarms = AlarmStore.load(this)
         renderAlarms()
-        if (cdRunning) {
+
+        // Sync countdown with persisted wall-clock end time so it stays accurate after screen-off / app switch.
+        if (AlarmStore.isCountdownRunning(this)) {
+            val endWall = AlarmStore.getCountdownEndWallMs(this)
+            val left = endWall - System.currentTimeMillis()
+            cdTotalMs = AlarmStore.getCountdownTotalMs(this)
+            if (left > 0L) {
+                cdRunning = true
+                cdRemainingMs = left
+                cdEndElapsed = SystemClock.elapsedRealtime() + left
+                handler.removeCallbacks(cdTicker)
+                handler.post(cdTicker)
+            } else {
+                cdRunning = false
+                cdRemainingMs = cdTotalMs
+                AlarmStore.clearCountdownRunning(this)
+            }
+            updateCountdownUi()
+        } else if (cdRunning) {
             handler.removeCallbacks(cdTicker)
             handler.post(cdTicker)
         }
+
         if (swRunning) {
             handler.removeCallbacks(swTicker)
             handler.post(swTicker)
@@ -208,10 +228,12 @@ class MainActivity : Activity() {
     private fun selectPreset(seconds: Int) {
         cdRunning = false
         handler.removeCallbacks(cdTicker)
+        AlarmScheduler.cancelCountdown(this)
         selectedPresetSec = seconds
         AlarmStore.setLastPresetSeconds(this, seconds)
         cdTotalMs = seconds * 1000L
         cdRemainingMs = cdTotalMs
+        AlarmStore.saveCountdownState(this, false, 0L, cdRemainingMs, cdTotalMs)
         buildPresetChips()
         updateCountdownUi()
     }
@@ -220,11 +242,16 @@ class MainActivity : Activity() {
         if (cdRunning) {
             cdRunning = false
             handler.removeCallbacks(cdTicker)
+            AlarmScheduler.cancelCountdown(this)
             cdRemainingMs = (cdEndElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            AlarmStore.saveCountdownState(this, false, 0L, cdRemainingMs, cdTotalMs)
         } else {
             if (cdRemainingMs <= 0L) cdRemainingMs = cdTotalMs
             cdRunning = true
             cdEndElapsed = SystemClock.elapsedRealtime() + cdRemainingMs
+            val endWall = System.currentTimeMillis() + cdRemainingMs
+            AlarmStore.saveCountdownState(this, true, endWall, cdRemainingMs, cdTotalMs)
+            AlarmScheduler.scheduleCountdown(this, endWall)
             handler.post(cdTicker)
         }
         updateCountdownUi()
@@ -233,7 +260,9 @@ class MainActivity : Activity() {
     private fun resetCountdown() {
         cdRunning = false
         handler.removeCallbacks(cdTicker)
+        AlarmScheduler.cancelCountdown(this)
         cdRemainingMs = cdTotalMs
+        AlarmStore.saveCountdownState(this, false, 0L, cdRemainingMs, cdTotalMs)
         updateCountdownUi()
     }
 
@@ -263,15 +292,6 @@ class MainActivity : Activity() {
             val totalSeconds = (selected[0] * 3600 + selected[1] * 60 + selected[2]).coerceAtLeast(1)
             selectPreset(totalSeconds)
         }
-    }
-
-    private fun triggerCountdownDone() {
-        val intent = Intent(this, AlarmRingActivity::class.java).apply {
-            putExtra(AlarmScheduler.EXTRA_ALARM_TIME, "00:00")
-            putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, "COUNTDOWN DONE")
-            putExtra(AlarmScheduler.EXTRA_IS_COUNTDOWN, true)
-        }
-        startActivity(intent)
     }
 
     private fun formatCountdown(ms: Long): String {

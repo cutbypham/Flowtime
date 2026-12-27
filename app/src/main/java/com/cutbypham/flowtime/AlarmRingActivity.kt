@@ -86,7 +86,9 @@ class AlarmRingActivity : Activity() {
         }
         ringtone = null
         vibrator?.cancel()
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1001)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(1001)
+        nm.cancel(1002)
     }
 
     override fun onDestroy() {

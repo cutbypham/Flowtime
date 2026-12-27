@@ -31,6 +31,10 @@ object AlarmStore {
     private const val KEY_ALARMS = "alarms"
     private const val KEY_NEXT_ID = "next_id"
     private const val KEY_LAST_PRESET_SEC = "last_preset_sec"
+    private const val KEY_CD_END_WALL_MS = "cd_end_wall_ms"
+    private const val KEY_CD_TOTAL_MS = "cd_total_ms"
+    private const val KEY_CD_RUNNING = "cd_running"
+    private const val KEY_CD_REMAINING_MS = "cd_remaining_ms"
 
     fun load(context: Context): MutableList<AlarmItem> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -93,4 +97,44 @@ object AlarmStore {
             .putInt(KEY_LAST_PRESET_SEC, seconds)
             .apply()
     }
+
+    fun saveCountdownState(
+        context: Context,
+        running: Boolean,
+        endWallClockMs: Long,
+        remainingMs: Long,
+        totalMs: Long
+    ) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CD_RUNNING, running)
+            .putLong(KEY_CD_END_WALL_MS, endWallClockMs)
+            .putLong(KEY_CD_REMAINING_MS, remainingMs)
+            .putLong(KEY_CD_TOTAL_MS, totalMs)
+            .apply()
+    }
+
+    fun clearCountdownRunning(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CD_RUNNING, false)
+            .putLong(KEY_CD_END_WALL_MS, 0L)
+            .apply()
+    }
+
+    fun isCountdownRunning(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CD_RUNNING, false)
+
+    fun getCountdownEndWallMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_CD_END_WALL_MS, 0L)
+
+    fun getCountdownRemainingMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_CD_REMAINING_MS, getLastPresetSeconds(context) * 1000L)
+
+    fun getCountdownTotalMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_CD_TOTAL_MS, getLastPresetSeconds(context) * 1000L)
 }
