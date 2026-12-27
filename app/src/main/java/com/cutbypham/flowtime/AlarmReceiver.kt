@@ -28,6 +28,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 val time = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_TIME) ?: ""
                 val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "Alarm"
                 val isCountdown = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_COUNTDOWN, false)
+                val soundUri = intent.getStringExtra(AlarmScheduler.EXTRA_SOUND_URI) ?: ""
 
                 if (isCountdown) {
                     AlarmStore.clearCountdownRunning(context)
@@ -36,8 +37,8 @@ class AlarmReceiver : BroadcastReceiver() {
                     val idx = alarms.indexOfFirst { it.id == id }
                     if (idx >= 0) {
                         val fired = alarms[idx]
-                        if (fired.daily && fired.enabled) {
-                            // Daily repeat: reschedule for the same time tomorrow.
+                        if (fired.repeatDays != AlarmItem.REPEAT_ONCE && fired.enabled) {
+                            // Repeating alarm: reschedule for the next matching day.
                             AlarmScheduler.schedule(context, fired)
                         } else {
                             alarms[idx] = fired.copy(enabled = false)
@@ -53,6 +54,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     putExtra(AlarmScheduler.EXTRA_ALARM_TIME, time)
                     putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, label)
                     putExtra(AlarmScheduler.EXTRA_IS_COUNTDOWN, isCountdown)
+                    putExtra(AlarmScheduler.EXTRA_SOUND_URI, soundUri)
                 }
                 showFullScreenNotification(context, time, label, ringIntent, isCountdown)
                 try {

@@ -10,7 +10,8 @@ data class AlarmItem(
     val minute: Int,
     val label: String,
     val enabled: Boolean,
-    val daily: Boolean = true
+    val repeatDays: Int = REPEAT_DAILY, // bit 0=Mon .. bit 6=Sun; 0=Once, 127=Daily
+    val soundUri: String = ""
 ) {
     fun formatted12Hour(): String {
         val h12 = when {
@@ -24,6 +25,25 @@ data class AlarmItem(
     fun amPm(): String = if (hour < 12) "AM" else "PM"
 
     fun formattedTime(): String = "${formatted12Hour()} ${amPm()}"
+
+    fun repeatSummary(): String = formatRepeatDays(repeatDays)
+
+    companion object {
+        const val REPEAT_ONCE = 0
+        const val REPEAT_DAILY = 0b1111111 // 127
+        val DAY_NAMES = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+        fun formatRepeatDays(mask: Int): String = when (mask) {
+            REPEAT_ONCE -> "Once"
+            REPEAT_DAILY -> "Daily"
+            0b0011111 -> "Weekdays"
+            0b1100000 -> "Weekends"
+            else -> DAY_NAMES.indices
+                .filter { (mask and (1 shl it)) != 0 }
+                .joinToString(", ") { DAY_NAMES[it] }
+                .ifEmpty { "Once" }
+        }
+    }
 }
 
 object AlarmStore {
@@ -35,6 +55,7 @@ object AlarmStore {
     private const val KEY_CD_TOTAL_MS = "cd_total_ms"
     private const val KEY_CD_RUNNING = "cd_running"
     private const val KEY_CD_REMAINING_MS = "cd_remaining_ms"
+    private const val KEY_CD_SOUND_URI = "cd_sound_uri"
 
     fun load(context: Context): MutableList<AlarmItem> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -44,14 +65,17 @@ object AlarmStore {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val defaultDays = if (obj.optBoolean("daily", true)) AlarmItem.REPEAT_DAILY else AlarmItem.REPEAT_ONCE
+                val repeatDays = if (obj.has("repeatDays")) obj.optInt("repeatDays", defaultDays) else defaultDays
                 list.add(
                     AlarmItem(
                         id = obj.getInt("id"),
                         hour = obj.getInt("hour"),
                         minute = obj.getInt("minute"),
-                        label = obj.optString("label", "Daily"),
+                        label = obj.optString("label", ""),
                         enabled = obj.optBoolean("enabled", true),
-                        daily = obj.optBoolean("daily", true)
+                        repeatDays = repeatDays,
+                        soundUri = obj.optString("soundUri", "")
                     )
                 )
             }
@@ -70,7 +94,8 @@ object AlarmStore {
                 .put("minute", a.minute)
                 .put("label", a.label)
                 .put("enabled", a.enabled)
-                .put("daily", a.daily)
+                .put("repeatDays", a.repeatDays)
+                .put("soundUri", a.soundUri)
             arr.put(obj)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -137,4 +162,15 @@ object AlarmStore {
     fun getCountdownTotalMs(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_CD_TOTAL_MS, getLastPresetSeconds(context) * 1000L)
+
+    fun getCountdownSoundUri(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CD_SOUND_URI, "") ?: ""
+
+    fun setCountdownSoundUri(context: Context, uri: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CD_SOUND_URI, uri)
+            .apply()
+    }
 }

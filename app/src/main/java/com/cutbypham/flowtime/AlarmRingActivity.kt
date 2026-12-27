@@ -6,6 +6,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -52,11 +53,13 @@ class AlarmRingActivity : Activity() {
             finish()
         }
 
-        startAlert()
+        startAlert(intent.getStringExtra(AlarmScheduler.EXTRA_SOUND_URI) ?: "")
     }
 
-    private fun startAlert() {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    private fun startAlert(soundUriStr: String) {
+        val customUri = if (soundUriStr.isNotBlank()) Uri.parse(soundUriStr) else null
+        val uri = customUri
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         try {
             ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
@@ -67,6 +70,13 @@ class AlarmRingActivity : Activity() {
                 play()
             }
         } catch (_: Exception) {
+            // Fallback to default alarm tone if custom URI became unavailable.
+            val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            try {
+                ringtone = RingtoneManager.getRingtone(this, fallback)?.apply { play() }
+            } catch (_: Exception) {
+            }
         }
 
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

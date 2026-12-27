@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -90,6 +92,10 @@ class MainActivity : Activity() {
     // Alarms
     private lateinit var alarmListView: LinearLayout
     private var alarms = mutableListOf<AlarmItem>()
+
+    // Sound picker callback state
+    private var pendingSoundCallback: ((String) -> Unit)? = null
+    private val REQ_PICK_SOUND = 2001
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -280,14 +286,23 @@ class MainActivity : Activity() {
         val initH = (currentSec / 3600).coerceIn(0, 23)
         val initM = ((currentSec % 3600) / 60).coerceIn(0, 59)
         val initS = (currentSec % 60).coerceIn(0, 59)
+        var pickedSound = AlarmStore.getCountdownSoundUri(this)
 
         showWheelDialog(
             title = "COUNTDOWN",
             columns = listOf(
-                WheelColumn(hoursItems, initH, wrap = true, suffix = "h"),
-                WheelColumn(minsItems, initM, wrap = true, suffix = "m"),
-                WheelColumn(secsItems, initS, wrap = true, suffix = "s")
-            )
+                WheelColumn(hoursItems, initH, wrap = false, suffix = "h"),
+                WheelColumn(minsItems, initM, wrap = false, suffix = "m"),
+                WheelColumn(secsItems, initS, wrap = false, suffix = "s")
+            ),
+            extraContent = { soundRowParent ->
+                soundRowParent.addView(
+                    buildSoundRow(pickedSound) { newUri ->
+                        pickedSound = newUri
+                        AlarmStore.setCountdownSoundUri(this, newUri)
+                    }
+                )
+            }
         ) { selected ->
             val totalSeconds = (selected[0] * 3600 + selected[1] * 60 + selected[2]).coerceAtLeast(1)
             selectPreset(totalSeconds)
@@ -375,14 +390,20 @@ class MainActivity : Activity() {
     // --- ALARMS ---
 
     private fun openAddAlarmPicker() {
-        showAlarmWheelDialog(hour24 = 7, minute = 0) { h24, m ->
+        showAlarmWheelDialog(
+            hour24 = 7,
+            minute = 0,
+            initialRepeatDays = AlarmItem.REPEAT_DAILY,
+            initialSoundUri = ""
+        ) { h24, m, repeatDays, soundUri ->
             val newAlarm = AlarmItem(
                 id = AlarmStore.nextId(this),
                 hour = h24,
                 minute = m,
-                label = "Daily",
+                label = "",
                 enabled = true,
-                daily = true
+                repeatDays = repeatDays,
+                soundUri = soundUri
             )
             alarms.add(newAlarm)
             alarms.sortWith(compareBy({ it.hour }, { it.minute }))
@@ -395,7 +416,9 @@ class MainActivity : Activity() {
     private fun showAlarmWheelDialog(
         hour24: Int,
         minute: Int,
-        onSave: (Int, Int) -> Unit
+        initialRepeatDays: Int,
+        initialSoundUri: String,
+        onSave: (Int, Int, Int, String) -> Unit
     ) {
         val hourItems = (1..12).map { it.toString() }
         val minItems = (0..59).map { String.format("%02d", it) }
@@ -408,13 +431,20 @@ class MainActivity : Activity() {
         }
         val initAmPmIdx = if (hour24 < 12) 0 else 1
 
+        var repeatDays = initialRepeatDays
+        var soundUri = initialSoundUri
+
         showWheelDialog(
             title = "ALARM",
             columns = listOf(
                 WheelColumn(hourItems, initHourIdx, wrap = true),
                 WheelColumn(minItems, minute.coerceIn(0, 59), wrap = true),
                 WheelColumn(amPmItems, initAmPmIdx, wrap = false)
-            )
+            ),
+            extraContent = { extraParent ->
+                extraParent.addView(buildRepeatSelector(repeatDays) { updated -> repeatDays = updated })
+                extraParent.addView(buildSoundRow(soundUri) { newUri -> soundUri = newUri })
+            }
         ) { selected ->
             val h12 = selected[0] + 1
             val isPm = selected[2] == 1
@@ -424,7 +454,176 @@ class MainActivity : Activity() {
                 isPm -> h12 + 12
                 else -> h12
             }
-            onSave(h24, selected[1])
+            onSave(h24, selected[1], repeatDays, soundUri)
+        }
+    }
+
+    private fun buildRepeatSelector(initialMask: Int, onChange: (Int) -> Unit): View {
+        var mask = initialMask
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(14), 0, dp(6))
+        }
+
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val dayLabels = arrayOf("M", "T", "W", "T", "F", "S", "S")
+        val dayChips = mutableListOf<TextView>()
+
+        lateinit var onceBtn: TextView
+        lateinit var dailyBtn: TextView
+
+        fun refresh() {
+            val isOnce = mask == AlarmItem.REPEAT_ONCE
+            val isDaily = mask == AlarmItem.REPEAT_DAILY
+
+            onceBtn.setBackgroundResource(if (isOnce) R.drawable.chip_selected else R.drawable.chip_normal)
+            onceBtn.setTextColor(if (isOnce) Color.BLACK else Color.parseColor("#FFB5B5B5"))
+
+            dailyBtn.setBackgroundResource(if (isDaily) R.drawable.chip_selected else R.drawable.chip_normal)
+            dailyBtn.setTextColor(if (isDaily) Color.BLACK else Color.parseColor("#FFB5B5B5"))
+
+            for (i in dayChips.indices) {
+                val active = (mask and (1 shl i)) != 0
+                dayChips[i].setBackgroundResource(if (active) R.drawable.chip_selected else R.drawable.chip_normal)
+                dayChips[i].setTextColor(if (active) Color.BLACK else Color.parseColor("#FF808080"))
+            }
+            onChange(mask)
+        }
+
+        onceBtn = TextView(this).apply {
+            text = "Once"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            )
+            setOnClickListener {
+                mask = AlarmItem.REPEAT_ONCE
+                refresh()
+            }
+        }
+        dailyBtn = TextView(this).apply {
+            text = "Daily"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            ).apply {
+                marginStart = dp(10)
+            }
+            setOnClickListener {
+                mask = AlarmItem.REPEAT_DAILY
+                refresh()
+            }
+        }
+        quickRow.addView(onceBtn)
+        quickRow.addView(dailyBtn)
+        wrapper.addView(quickRow)
+
+        val daysRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+            }
+        }
+        for (i in dayLabels.indices) {
+            val chip = TextView(this).apply {
+                text = dayLabels[i]
+                textSize = 12f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    mask = mask xor (1 shl i)
+                    refresh()
+                }
+            }
+            dayChips.add(chip)
+            daysRow.addView(chip)
+        }
+        wrapper.addView(daysRow)
+
+        refresh()
+        return wrapper
+    }
+
+    private fun buildSoundRow(initialUri: String, onPicked: (String) -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(14), dp(6), dp(4))
+        }
+        val label = TextView(this).apply {
+            text = "SOUND"
+            textSize = 11f
+            letterSpacing = 0.14f
+            setTextColor(Color.parseColor("#FF6E6E6E"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val value = TextView(this).apply {
+            text = "${resolveToneTitle(initialUri)}  ›"
+            textSize = 14f
+            setTextColor(Color.parseColor("#FFF2F2F2"))
+        }
+        row.addView(label)
+        row.addView(value)
+        row.setOnClickListener {
+            openSoundPicker(initialUri) { picked ->
+                value.text = "${resolveToneTitle(picked)}  ›"
+                onPicked(picked)
+            }
+        }
+        return row
+    }
+
+    private fun resolveToneTitle(uriStr: String): String {
+        if (uriStr.isBlank()) return "Default"
+        return try {
+            val ring = RingtoneManager.getRingtone(this, Uri.parse(uriStr))
+            ring?.getTitle(this)?.takeIf { it.isNotBlank() } ?: "Custom"
+        } catch (_: Exception) {
+            "Custom"
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openSoundPicker(currentUri: String, onPicked: (String) -> Unit) {
+        pendingSoundCallback = onPicked
+        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose Sound")
+            if (currentUri.isNotBlank()) {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(currentUri))
+            }
+        }
+        try {
+            startActivityForResult(intent, REQ_PICK_SOUND)
+        } catch (_: Exception) {
+            pendingSoundCallback = null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_SOUND && resultCode == RESULT_OK) {
+            val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            pendingSoundCallback?.invoke(uri?.toString() ?: "")
+            pendingSoundCallback = null
         }
     }
 
@@ -438,6 +637,7 @@ class MainActivity : Activity() {
     private fun showWheelDialog(
         title: String,
         columns: List<WheelColumn>,
+        extraContent: ((LinearLayout) -> Unit)? = null,
         onConfirm: (List<Int>) -> Unit
     ) {
         val dialog = Dialog(this)
@@ -518,6 +718,18 @@ class MainActivity : Activity() {
         wheelFrame.addView(row)
         container.addView(wheelFrame)
 
+        if (extraContent != null) {
+            val extraContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            extraContent(extraContainer)
+            container.addView(extraContainer)
+        }
+
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -597,7 +809,11 @@ class MainActivity : Activity() {
             val activeColor = if (alarm.enabled) Color.WHITE else Color.parseColor("#FF6E6E6E")
             timeView.setTextColor(activeColor)
             amPmView.setTextColor(if (alarm.enabled) Color.parseColor("#FFB5B5B5") else Color.parseColor("#FF505050"))
-            labelView.text = alarm.label
+            labelView.text = if (alarm.label.isNotBlank() && alarm.label != "Daily" && alarm.label != "Alarm") {
+                "${alarm.label} · ${alarm.repeatSummary()}"
+            } else {
+                alarm.repeatSummary()
+            }
             switchView.setOnCheckedChangeListener(null)
             switchView.isChecked = alarm.enabled
 
@@ -614,8 +830,19 @@ class MainActivity : Activity() {
             }
 
             timeGroup.setOnClickListener {
-                showAlarmWheelDialog(alarm.hour, alarm.minute) { h, m ->
-                    val updated = alarm.copy(hour = h, minute = m, enabled = true)
+                showAlarmWheelDialog(
+                    hour24 = alarm.hour,
+                    minute = alarm.minute,
+                    initialRepeatDays = alarm.repeatDays,
+                    initialSoundUri = alarm.soundUri
+                ) { h, m, repeatDays, soundUri ->
+                    val updated = alarm.copy(
+                        hour = h,
+                        minute = m,
+                        enabled = true,
+                        repeatDays = repeatDays,
+                        soundUri = soundUri
+                    )
                     val idx = alarms.indexOfFirst { it.id == alarm.id }
                     if (idx >= 0) {
                         alarms[idx] = updated
