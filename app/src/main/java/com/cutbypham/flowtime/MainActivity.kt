@@ -17,14 +17,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
-import kotlin.math.abs
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -927,8 +923,6 @@ class MainActivity : Activity() {
                     .show()
             }
 
-            attachSwipeToDelete(row, alarm)
-
             row.setOnLongClickListener {
                 AlertDialog.Builder(this)
                     .setTitle("Delete ${alarm.formattedTime()}?")
@@ -949,75 +943,6 @@ class MainActivity : Activity() {
         alarms.removeAll { it.id == alarm.id }
         AlarmStore.save(this, alarms)
         renderAlarms()
-    }
-
-    private fun attachSwipeToDelete(row: View, alarm: AlarmItem) {
-        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        var downX = 0f
-        var downY = 0f
-        var swiping = false
-        var crossedThreshold = false
-
-        row.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    swiping = false
-                    crossedThreshold = false
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (!swiping && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.4f) {
-                        swiping = true
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    if (swiping) {
-                        val width = v.width.coerceAtLeast(1)
-                        v.translationX = dx
-                        v.alpha = (1f - (abs(dx) / (width * 0.65f))).coerceIn(0.15f, 1f)
-                        val past = abs(dx) > width * 0.35f
-                        if (past && !crossedThreshold) {
-                            crossedThreshold = true
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        } else if (!past) {
-                            crossedThreshold = false
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (swiping) {
-                        val dx = event.rawX - downX
-                        val width = v.width.coerceAtLeast(1)
-                        if (abs(dx) > width * 0.35f) {
-                            val dir = if (dx > 0) 1f else -1f
-                            v.animate()
-                                .translationX(dir * width)
-                                .alpha(0f)
-                                .setDuration(160)
-                                .withEndAction { deleteAlarm(alarm) }
-                                .start()
-                        } else {
-                            v.animate()
-                                .translationX(0f)
-                                .alpha(1f)
-                                .setDuration(160)
-                                .start()
-                        }
-                        swiping = false
-                        true
-                    } else {
-                        false
-                    }
-                }
-                else -> false
-            }
-        }
     }
 
     private fun dp(value: Int): Int =
