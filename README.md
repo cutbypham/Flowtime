@@ -2,6 +2,10 @@
 
 Super simple, tiny, pure black-and-white OLED clock app for Android.
 
+<p align="center">
+  <img src="docs/screenshot.png" width="240" alt="Flowtime app screenshot" />
+</p>
+
 ## Features
 - **Single-screen layout** — everything at a glance, zero navigation bloat
 - **Pure OLED `#000000` black & white** — no colors, no shadows, no gradients
