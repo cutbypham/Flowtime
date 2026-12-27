@@ -1,0 +1,105 @@
+package com.cutbypham.flowtime
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import java.util.Calendar
+
+object AlarmScheduler {
+    const val ACTION_ALARM_FIRE = "com.cutbypham.flowtime.ACTION_ALARM_FIRE"
+    const val EXTRA_ALARM_ID = "alarm_id"
+    const val EXTRA_ALARM_TIME = "alarm_time"
+    const val EXTRA_ALARM_LABEL = "alarm_label"
+    const val EXTRA_IS_COUNTDOWN = "is_countdown"
+
+    fun schedule(context: Context, alarm: AlarmItem) {
+        if (!alarm.enabled) {
+            cancel(context, alarm.id)
+            return
+        }
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, alarm.hour)
+            set(Calendar.MINUTE, alarm.minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_ALARM_FIRE
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+            putExtra(EXTRA_ALARM_TIME, alarm.formattedTime())
+            putExtra(EXTRA_ALARM_LABEL, alarm.label)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            alarm.id,
+            fireIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showIntent = PendingIntent.getActivity(
+            context,
+            alarm.id,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(cal.timeInMillis, showIntent), pi)
+        } catch (_: SecurityException) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+        }
+    }
+
+    fun scheduleSnooze(context: Context, label: String, minutes: Int = 5) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerAt = System.currentTimeMillis() + minutes * 60_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = triggerAt }
+        val timeText = String.format("%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val fireIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_ALARM_FIRE
+            putExtra(EXTRA_ALARM_ID, -99)
+            putExtra(EXTRA_ALARM_TIME, timeText)
+            putExtra(EXTRA_ALARM_LABEL, if (label.isBlank()) "Snooze" else "$label · Snooze")
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            99999,
+            fireIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showIntent = PendingIntent.getActivity(
+            context,
+            99999,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), pi)
+        } catch (_: SecurityException) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
+    }
+
+    fun cancel(context: Context, alarmId: Int) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(
+            context,
+            alarmId,
+            Intent(context, AlarmReceiver::class.java).apply { action = ACTION_ALARM_FIRE },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    fun rescheduleAll(context: Context) {
+        for (alarm in AlarmStore.load(context)) {
+            if (alarm.enabled) schedule(context, alarm)
+        }
+    }
+}

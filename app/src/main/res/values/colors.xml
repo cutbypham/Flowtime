@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="text_primary">#FFF2F2F2</color>
+    <color name="text_muted">#FF6E6E6E</color>
+    <color name="divider">#FF1A1A1A</color>
+    <color name="border">#FF2E2E2E</color>
+    <color name="switch_off_track">#FF242424</color>
+    <color name="switch_off_thumb">#FF707070</color>
+</resources>

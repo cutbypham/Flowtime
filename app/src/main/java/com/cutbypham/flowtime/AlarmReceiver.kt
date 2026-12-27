@@ -1,0 +1,83 @@
+package com.cutbypham.flowtime
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            AlarmScheduler.ACTION_ALARM_FIRE -> {
+                val id = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                val time = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_TIME) ?: ""
+                val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "Alarm"
+
+                if (id > 0) {
+                    val alarms = AlarmStore.load(context).map {
+                        if (it.id == id) it.copy(enabled = false) else it
+                    }
+                    AlarmStore.save(context, alarms)
+                }
+
+                val ringIntent = Intent(context, AlarmRingActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(AlarmScheduler.EXTRA_ALARM_TIME, time)
+                    putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, label)
+                    putExtra(AlarmScheduler.EXTRA_IS_COUNTDOWN, false)
+                }
+                showFullScreenNotification(context, time, label, ringIntent)
+                try {
+                    context.startActivity(ringIntent)
+                } catch (_: Exception) {
+                    // Fallback handled by full-screen notification.
+                }
+            }
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                AlarmScheduler.rescheduleAll(context)
+            }
+        }
+    }
+
+    private fun showFullScreenNotification(
+        context: Context,
+        time: String,
+        label: String,
+        ringIntent: Intent
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "flowtime_alarms"
+        val channel = NotificationChannel(
+            channelId,
+            "Alarms",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            setSound(null, null)
+            enableVibration(true)
+        }
+        nm.createNotificationChannel(channel)
+
+        val pi = PendingIntent.getActivity(
+            context,
+            1001,
+            ringIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(if (time.isNotBlank()) time else "Flowtime")
+            .setContentText(label)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setOngoing(true)
+            .setAutoCancel(true)
+            .setFullScreenIntent(pi, true)
+            .build()
+        nm.notify(1001, notification)
+    }
+}
