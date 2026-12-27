@@ -56,6 +56,7 @@ object AlarmStore {
     private const val KEY_CD_RUNNING = "cd_running"
     private const val KEY_CD_REMAINING_MS = "cd_remaining_ms"
     private const val KEY_CD_SOUND_URI = "cd_sound_uri"
+    private const val KEY_CD_USAGE = "cd_usage_json"
 
     fun load(context: Context): MutableList<AlarmItem> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -171,6 +172,50 @@ object AlarmStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CD_SOUND_URI, uri)
+            .apply()
+    }
+
+    /** Loads map of durationSeconds -> usageCount (includes user custom times). */
+    fun loadCountdownUsage(context: Context): MutableMap<Int, Int> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CD_USAGE, null) ?: return mutableMapOf()
+        val map = mutableMapOf<Int, Int>()
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val sec = k.toIntOrNull() ?: continue
+                if (sec > 0) map[sec] = obj.optInt(k, 0)
+            }
+        } catch (_: Exception) {
+            return mutableMapOf()
+        }
+        return map
+    }
+
+    fun recordCountdownUse(context: Context, seconds: Int, increment: Int = 1) {
+        if (seconds <= 0) return
+        val map = loadCountdownUsage(context)
+        map[seconds] = (map[seconds] ?: 0) + increment
+        saveCountdownUsage(context, map)
+    }
+
+    fun removeCountdownPreset(context: Context, seconds: Int) {
+        val map = loadCountdownUsage(context)
+        if (map.remove(seconds) != null) {
+            saveCountdownUsage(context, map)
+        }
+    }
+
+    private fun saveCountdownUsage(context: Context, map: Map<Int, Int>) {
+        val obj = JSONObject()
+        for ((sec, count) in map) {
+            obj.put(sec.toString(), count)
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CD_USAGE, obj.toString())
             .apply()
     }
 }

@@ -36,15 +36,8 @@ class MainActivity : Activity() {
     private lateinit var countdownStartBtn: Button
     private lateinit var countdownResetBtn: Button
     private lateinit var presetContainer: LinearLayout
-    private val presets = listOf(
-        "1m" to 60,
-        "5m" to 300,
-        "10m" to 600,
-        "15m" to 900,
-        "25m" to 1500,
-        "30m" to 1800,
-        "1h" to 3600
-    )
+    private val defaultPresets = listOf(60, 300, 600, 900, 1500, 1800, 3600)
+    private val maxVisiblePresets = 7
     private var cdTotalMs = 300_000L
     private var cdRemainingMs = 300_000L
     private var cdEndElapsed = 0L
@@ -185,9 +178,41 @@ class MainActivity : Activity() {
 
     // --- COUNTDOWN ---
 
+    private fun getRankedPresets(): List<Pair<String, Int>> {
+        val usage = AlarmStore.loadCountdownUsage(this)
+        val allSeconds = linkedSetOf<Int>()
+        allSeconds.addAll(usage.keys)
+        allSeconds.addAll(defaultPresets)
+
+        val defaultOrder = defaultPresets.withIndex().associate { (i, s) -> s to i }
+        return allSeconds
+            .sortedWith(
+                compareByDescending<Int> { usage[it] ?: 0 }
+                    .thenBy { defaultOrder[it] ?: Int.MAX_VALUE }
+                    .thenBy { it }
+            )
+            .take(maxVisiblePresets)
+            .map { sec -> formatPresetLabel(sec) to sec }
+    }
+
+    private fun formatPresetLabel(totalSeconds: Int): String {
+        val h = totalSeconds / 3600
+        val m = (totalSeconds % 3600) / 60
+        val s = totalSeconds % 60
+        return when {
+            h > 0 && m == 0 && s == 0 -> "${h}h"
+            h > 0 && s == 0 -> "${h}h${m}m"
+            h > 0 -> "${h}h${m}m${s}s"
+            m > 0 && s == 0 -> "${m}m"
+            m > 0 -> "${m}m${s}s"
+            else -> "${s}s"
+        }
+    }
+
     private fun buildPresetChips() {
         presetContainer.removeAllViews()
-        val rows = listOf(presets.take(4), presets.drop(4))
+        val ranked = getRankedPresets()
+        val rows = if (ranked.size > 4) listOf(ranked.take(4), ranked.drop(4)) else listOf(ranked)
         val chipH = dp(44)
         val padH = dp(18)
         val gap = dp(10)
@@ -224,6 +249,15 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         selectPreset(sec)
                     }
+                    setOnLongClickListener {
+                        if (sec !in defaultPresets) {
+                            AlarmStore.removeCountdownPreset(this@MainActivity, sec)
+                            buildPresetChips()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                 }
                 row.addView(chip)
             }
@@ -253,6 +287,11 @@ class MainActivity : Activity() {
             AlarmStore.saveCountdownState(this, false, 0L, cdRemainingMs, cdTotalMs)
         } else {
             if (cdRemainingMs <= 0L) cdRemainingMs = cdTotalMs
+            // Count actual starts so quick tags rank by most used.
+            if (cdRemainingMs == cdTotalMs) {
+                AlarmStore.recordCountdownUse(this, (cdTotalMs / 1000L).toInt())
+                buildPresetChips()
+            }
             cdRunning = true
             cdEndElapsed = SystemClock.elapsedRealtime() + cdRemainingMs
             val endWall = System.currentTimeMillis() + cdRemainingMs
@@ -305,6 +344,8 @@ class MainActivity : Activity() {
             }
         ) { selected ->
             val totalSeconds = (selected[0] * 3600 + selected[1] * 60 + selected[2]).coerceAtLeast(1)
+            // Save custom time into usage list immediately so it appears in the quick tags.
+            AlarmStore.recordCountdownUse(this, totalSeconds, increment = 1)
             selectPreset(totalSeconds)
         }
     }
