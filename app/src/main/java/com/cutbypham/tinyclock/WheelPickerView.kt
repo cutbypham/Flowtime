@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
@@ -281,9 +284,24 @@ class WheelPickerView @JvmOverloads constructor(
             selectedIndex = idx
             if (idx != lastHapticIndex) {
                 lastHapticIndex = idx
-                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                buzzTick()
             }
             onValueChanged?.invoke(idx)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buzzTick() {
+        try {
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            } else {
+                vibrator.vibrate(18L)
+            }
+        } catch (_: Exception) {
         }
     }
 }

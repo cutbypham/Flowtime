@@ -15,6 +15,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -109,9 +111,18 @@ class MainActivity : Activity() {
         buildPresetChips()
         updateCountdownUi()
 
-        countdownDisplay.setOnClickListener { showCustomCountdownDialog() }
-        countdownStartBtn.setOnClickListener { toggleCountdown() }
-        countdownResetBtn.setOnClickListener { resetCountdown() }
+        countdownDisplay.setOnClickListener {
+            buzz()
+            showCustomCountdownDialog()
+        }
+        countdownStartBtn.setOnClickListener {
+            buzz()
+            toggleCountdown()
+        }
+        countdownResetBtn.setOnClickListener {
+            buzz()
+            resetCountdown()
+        }
 
         // Stopwatch
         stopwatchDisplay = findViewById(R.id.stopwatchDisplay)
@@ -120,16 +131,43 @@ class MainActivity : Activity() {
         swResetBtn = findViewById(R.id.swResetBtn)
         lapStrip = findViewById(R.id.lapStrip)
 
-        swStartBtn.setOnClickListener { toggleStopwatch() }
-        swLapBtn.setOnClickListener { recordLap() }
-        swResetBtn.setOnClickListener { resetStopwatch() }
+        swStartBtn.setOnClickListener {
+            buzz()
+            toggleStopwatch()
+        }
+        swLapBtn.setOnClickListener {
+            buzz()
+            recordLap()
+        }
+        swResetBtn.setOnClickListener {
+            buzz()
+            resetStopwatch()
+        }
 
         // Alarms
         alarmListView = findViewById(R.id.alarmList)
-        findViewById<View>(R.id.addAlarmBtn).setOnClickListener { openAddAlarmPicker() }
+        findViewById<View>(R.id.addAlarmBtn).setOnClickListener {
+            buzz()
+            openAddAlarmPicker()
+        }
 
         // Silent background check for newer GitHub releases (max once per 24h)
         UpdateChecker.checkIfDue(this)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buzz(durationMs: Long = 35L) {
+        try {
+            val vibrator = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            } else {
+                vibrator.vibrate(durationMs)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onResume() {
@@ -250,10 +288,12 @@ class MainActivity : Activity() {
                         if (index > 0) marginStart = gap
                     }
                     setOnClickListener {
+                        buzz(25L)
                         selectPreset(sec)
                     }
                     setOnLongClickListener {
                         if (sec !in defaultPresets) {
+                            buzz(45L)
                             AlarmStore.removeCountdownPreset(this@MainActivity, sec)
                             buildPresetChips()
                             true
