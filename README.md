@@ -1,9 +1,9 @@
-# Flowtime
+# tiny-clock
 
 Super simple, tiny, pure black-and-white OLED clock app for Android.
 
 <p align="center">
-  <img src="docs/screenshot.png" width="240" alt="Flowtime app screenshot" />
+  <img src="docs/screenshot.png" width="240" alt="tiny-clock app screenshot" />
 </p>
 
 ## Features

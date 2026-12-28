@@ -1,4 +1,4 @@
-package com.cutbypham.flowtime
+package com.cutbypham.tinyclock
 
 import android.Manifest
 import android.app.Activity

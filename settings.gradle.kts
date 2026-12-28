@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Flowtime"
+rootProject.name = "tiny-clock"
 include(":app")

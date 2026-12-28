@@ -1,4 +1,4 @@
-package com.cutbypham.flowtime
+package com.cutbypham.tinyclock
 
 import android.content.Context
 import org.json.JSONArray
@@ -47,7 +47,7 @@ data class AlarmItem(
 }
 
 object AlarmStore {
-    private const val PREFS = "flowtime_prefs"
+    private const val PREFS = "tinyclock_prefs"
     private const val KEY_ALARMS = "alarms"
     private const val KEY_NEXT_ID = "next_id"
     private const val KEY_LAST_PRESET_SEC = "last_preset_sec"

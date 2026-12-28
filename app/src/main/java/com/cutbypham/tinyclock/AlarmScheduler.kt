@@ -1,4 +1,4 @@
-package com.cutbypham.flowtime
+package com.cutbypham.tinyclock
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -7,7 +7,7 @@ import android.content.Intent
 import java.util.Calendar
 
 object AlarmScheduler {
-    const val ACTION_ALARM_FIRE = "com.cutbypham.flowtime.ACTION_ALARM_FIRE"
+    const val ACTION_ALARM_FIRE = "com.cutbypham.tinyclock.ACTION_ALARM_FIRE"
     const val EXTRA_ALARM_ID = "alarm_id"
     const val EXTRA_ALARM_TIME = "alarm_time"
     const val EXTRA_ALARM_LABEL = "alarm_label"

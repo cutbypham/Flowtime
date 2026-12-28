@@ -1,4 +1,4 @@
-package com.cutbypham.flowtime
+package com.cutbypham.tinyclock
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -20,7 +20,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     PowerManager.FULL_WAKE_LOCK or
                         PowerManager.ACQUIRE_CAUSES_WAKEUP or
                         PowerManager.ON_AFTER_RELEASE,
-                    "flowtime:alarm_wake"
+                    "tinyclock:alarm_wake"
                 )
                 wl.acquire(15_000L)
 
@@ -80,7 +80,7 @@ class AlarmReceiver : BroadcastReceiver() {
         isCountdown: Boolean
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "flowtime_alarms"
+        val channelId = "tinyclock_alarms"
         val channel = NotificationChannel(
             channelId,
             "Alarms & Countdown",
@@ -101,7 +101,7 @@ class AlarmReceiver : BroadcastReceiver() {
         )
         val notification = Notification.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(if (isCountdown) "Countdown done" else if (time.isNotBlank()) time else "Flowtime")
+            .setContentTitle(if (isCountdown) "Countdown done" else if (time.isNotBlank()) time else "tiny-clock")
             .setContentText(label)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

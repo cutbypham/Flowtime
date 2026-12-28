@@ -1,4 +1,4 @@
-package com.cutbypham.flowtime
+package com.cutbypham.tinyclock
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -17,13 +17,13 @@ import java.net.URL
  * when a newer version tag is published.
  */
 object UpdateChecker {
-    private const val REPO = "cutbypham/Flowtime"
+    private const val REPO = "cutbypham/tiny-clock"
     private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val PREFS = "flowtime_update_prefs"
+    private const val PREFS = "tinyclock_update_prefs"
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_NOTIFIED_TAG = "notified_tag"
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
-    private const val CHANNEL_ID = "flowtime_updates"
+    private const val CHANNEL_ID = "tinyclock_updates"
     private const val NOTIFY_ID = 2001
 
     fun checkIfDue(context: Context) {
@@ -40,7 +40,7 @@ object UpdateChecker {
                     connectTimeout = 5000
                     readTimeout = 5000
                     setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "Flowtime-Android")
+                    setRequestProperty("User-Agent", "tiny-clock-Android")
                 }
                 if (conn.responseCode != HttpURLConnection.HTTP_OK) {
                     conn.disconnect()
@@ -109,7 +109,7 @@ object UpdateChecker {
 
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Flowtime $tag available")
+            .setContentTitle("tiny-clock $tag available")
             .setContentText("Tap to download the latest APK")
             .setAutoCancel(true)
             .setContentIntent(pi)
