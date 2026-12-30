@@ -2,6 +2,8 @@
 
 Super simple, tiny, pure black-and-white OLED clock app for Android.
 
+> **60.87 KB.** Wakes you up without waking up half your RAM. #1 class (~50x smaller than Fossify Clock).
+
 <p align="center">
   <img src="docs/screenshot.png" width="240" alt="tiny-clock app screenshot" />
 </p>
